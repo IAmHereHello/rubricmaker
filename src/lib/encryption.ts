@@ -54,7 +54,6 @@ export function decrypt(ciphertext: string, key?: string): string | null {
         if (!decryptedData) return null; // Logic for wrong key often results in empty string or malformed utf8
         return decryptedData;
     } catch (error) {
-        console.warn('Decryption failed:', error);
         return null;
     }
 }

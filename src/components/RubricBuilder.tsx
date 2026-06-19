@@ -83,7 +83,6 @@ export function RubricBuilder() {
 
     // Only update if changed to avoid loops
     if (newTotal !== currentRubric.totalPossiblePoints) {
-      console.log(`[RubricBuilder] Updating Total Points to ${newTotal} (Mode: ${isMastery ? 'Mastery' : 'Standard'})`);
       updateCurrentRubric({ totalPossiblePoints: newTotal });
     }
   }, [
@@ -119,7 +118,6 @@ export function RubricBuilder() {
       await saveRubric();
       navigate('/');
     } catch (error) {
-      console.error('Error saving rubric:', error);
       setIsSaving(false);
     }
   };

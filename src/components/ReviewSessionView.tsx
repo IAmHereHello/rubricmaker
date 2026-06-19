@@ -69,14 +69,13 @@ export function ReviewSessionView({ rubric, className, onExit }: ReviewSessionVi
                 ...workingStudent,
                 totalScore: recalculated.totalScore,
                 statusLabel: recalculated.statusLabel,
-                status: recalculated.statusLabel as 'development' | 'mastered' | 'expert', // Best effort cast or map
+                status: recalculated.status,
                 generalFeedback: generalFeedback
             };
 
             await saveResult(rubric.id, updatedStudent);
             return updatedStudent;
         } catch (e) {
-            console.error("Failed to save feedback", e);
             toast({
                 title: "Error",
                 description: "Failed to save feedback.",
@@ -92,7 +91,7 @@ export function ReviewSessionView({ rubric, className, onExit }: ReviewSessionVi
         const savedStudent = await handleSaveCurrent();
 
         if (autoDownloadPdf && savedStudent) {
-            generatePdf(rubric, [savedStudent]);
+            await generatePdf(rubric, [savedStudent]);
             toast({
                 title: "PDF Downloaded",
                 description: `Generated PDF for ${savedStudent.studentName}`,
@@ -247,7 +246,7 @@ export function ReviewSessionView({ rubric, className, onExit }: ReviewSessionVi
                             Score: <span className="font-bold text-primary">{liveStats.totalScore.toFixed(1)}</span>
                         </span>
                         <span className="bg-background px-3 py-1 rounded-md border shadow-sm">
-                            Grade: <span className="font-bold text-primary">{liveStats.finalGrade || 'N/A'}</span>
+                            Grade: <span className="font-bold text-primary">{liveStats.statusLabel || 'N/A'}</span>
                         </span>
                     </CardDescription>
                 </CardHeader>

@@ -1,10 +1,18 @@
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { format } from 'date-fns';
 import { GradedStudent, Rubric } from '@/types/rubric';
+import {
+  AnalyticsStudent,
+  perQuestionAverage,
+  perQuestionCorrectRate,
+  perRowColumnDistribution,
+  perRowMasteryRate,
+} from '@/lib/rubric-analytics';
 
-export const generatePdf = (rubric: Rubric, students: GradedStudent[], filename?: string) => {
+export const generatePdf = async (rubric: Rubric, students: GradedStudent[], filename?: string): Promise<void> => {
     if (students.length === 0) return;
+
+    const { jsPDF } = await import('jspdf');
+    const autoTable = (await import('jspdf-autotable')).default;
 
     const doc = new jsPDF();
     const pageWidth = doc.internal.pageSize.width;
@@ -204,7 +212,7 @@ export const generatePdf = (rubric: Rubric, students: GradedStudent[], filename?
 
         // Add General Feedback if present
         if (student.generalFeedback) {
-            const finalY = (doc as any).lastAutoTable.finalY || 60;
+            const finalY = (doc as any).lastAutoTable?.finalY || 60;
 
             // Check for page break if needed
             if (finalY > doc.internal.pageSize.height - 40) {
@@ -229,6 +237,106 @@ export const generatePdf = (rubric: Rubric, students: GradedStudent[], filename?
             }
         }
     });
+
+    // Question statistics page (Vraagstatistieken)
+    const nonBonusRows = rubric.rows.filter(r => !r.isBonus);
+    if (nonBonusRows.length > 0) {
+        const isExamStats = rubric.type === 'exam';
+        const isMasteryStats = rubric.gradingMethod === 'mastery';
+        const analyticsStudents = students as AnalyticsStudent[];
+
+        let statsHead: string[][] = [];
+        const statsBody: string[][] = [];
+        const outlierRowIndices = new Set<number>();
+
+        if (isExamStats) {
+            const avgMap = perQuestionAverage(rubric, analyticsStudents);
+            const correctMap = perQuestionCorrectRate(rubric, analyticsStudents);
+
+            // Outlier heuristic: avg < 50% OR stdev/mean > 0.5 with ≥2 samples
+            const outlierRowIds = new Set<string>();
+            for (const row of nonBonusRows) {
+                const avg = avgMap[row.id];
+                if (!avg) continue;
+                if (avg.avgPercent < 0.5) {
+                    outlierRowIds.add(row.id);
+                    continue;
+                }
+                const scores: number[] = [];
+                for (const s of analyticsStudents) {
+                    if (s.is_self_assessment) continue;
+                    if (s.notMadeRows?.[row.id]) continue;
+                    const raw = s.rowScores?.[row.id];
+                    if (raw === undefined || raw === null) continue;
+                    const num = Number(raw);
+                    if (!Number.isFinite(num)) continue;
+                    scores.push(num);
+                }
+                if (scores.length < 2) continue;
+                const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
+                if (mean === 0) continue;
+                const variance = scores.reduce((a, b) => a + b * b, 0) / scores.length - mean * mean;
+                const stdev = Math.sqrt(Math.max(0, variance));
+                if (stdev / mean > 0.5) outlierRowIds.add(row.id);
+            }
+
+            statsHead = [['Vraag', 'Max. punten', 'Gem. punten', 'Gem. %', '% Goed', 'n']];
+            nonBonusRows.forEach((row, i) => {
+                const avg = avgMap[row.id];
+                const corr = correctMap[row.id];
+                if (outlierRowIds.has(row.id)) outlierRowIndices.add(i);
+                statsBody.push([
+                    row.name,
+                    String(row.maxPoints ?? 0),
+                    avg ? avg.avgPoints.toFixed(2) : '—',
+                    avg ? `${(avg.avgPercent * 100).toFixed(1)}%` : '—',
+                    corr ? `${(corr.percent * 100).toFixed(1)}%` : '—',
+                    String(avg?.n ?? 0),
+                ]);
+            });
+        } else if (isMasteryStats) {
+            const masteryMap = perRowMasteryRate(rubric, analyticsStudents);
+            statsHead = [['Vraag', '% Beheerst', 'n']];
+            nonBonusRows.forEach(row => {
+                const mr = masteryMap[row.id];
+                statsBody.push([
+                    row.name,
+                    mr ? `${(mr.percent * 100).toFixed(1)}%` : '—',
+                    String(mr?.total ?? 0),
+                ]);
+            });
+        } else if (rubric.columns.length > 0) {
+            const distMap = perRowColumnDistribution(rubric, analyticsStudents);
+            statsHead = [['Vraag', ...rubric.columns.map(c => c.name), 'Meest gekozen']];
+            nonBonusRows.forEach(row => {
+                const dist = distMap[row.id];
+                const counts = rubric.columns.map(c => String(dist?.counts[c.id] ?? 0));
+                const mostPickedName = dist?.mostPicked
+                    ? (rubric.columns.find(c => c.id === dist.mostPicked)?.name ?? '—')
+                    : '—';
+                statsBody.push([row.name, ...counts, mostPickedName]);
+            });
+        }
+
+        if (statsBody.length > 0) {
+            doc.addPage();
+            doc.setFontSize(16);
+            doc.setTextColor(0, 0, 0);
+            doc.text('Vraagstatistieken', pageWidth / 2, 20, { align: 'center' });
+
+            autoTable(doc, {
+                startY: 30,
+                head: statsHead,
+                body: statsBody,
+                styles: { overflow: 'linebreak', fontSize: 10 },
+                didParseCell: function (data) {
+                    if (data.section === 'body' && outlierRowIndices.has(data.row.index)) {
+                        data.cell.styles.fillColor = [254, 226, 226];
+                    }
+                },
+            });
+        }
+    }
 
     const finalFilename = filename || (students.length === 1
         ? `${rubric.name}_${students[0].studentName}.pdf`

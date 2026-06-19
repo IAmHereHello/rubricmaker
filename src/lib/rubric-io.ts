@@ -61,7 +61,6 @@ export function parseImportString(importString: string): Partial<Rubric> {
 
     return cleanData;
   } catch (error) {
-    console.error('Import parse error:', error);
     throw new Error('Failed to parse rubric string. Please ensure it is a valid export code.');
   }
 }

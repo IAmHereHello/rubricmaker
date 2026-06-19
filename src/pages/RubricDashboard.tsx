@@ -1,17 +1,27 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useRubricStore } from '@/hooks/useRubricStore';
+import { useResultsStore } from '@/hooks/useResultsStore';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Edit, GraduationCap, Users } from 'lucide-react';
-import ReflectionManager from '@/components/ReflectionManager';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { QuestionAnalyticsPanel } from '@/components/QuestionAnalyticsPanel';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 export default function RubricDashboard() {
     const { rubricId } = useParams();
     const navigate = useNavigate();
     const { getRubricById, setCurrentRubric } = useRubricStore();
+    const { fetchResults, results } = useResultsStore();
+    const { t } = useLanguage();
     const rubric = getRubricById(rubricId || '');
+
+    useEffect(() => {
+        if (rubricId) fetchResults(rubricId);
+    }, [rubricId, fetchResults]);
+
+    const students = rubric ? (results[rubric.id] ?? []) : [];
 
     if (!rubric) {
         return (
@@ -41,24 +51,12 @@ export default function RubricDashboard() {
             </header>
 
             <main className="container mx-auto px-4 py-8">
-                <Tabs defaultValue="classes" className="space-y-6">
-                    <TabsList className="grid w-full grid-cols-3 lg:w-[400px]">
-                        <TabsTrigger value="classes">classes_reflection</TabsTrigger>
+                <Tabs defaultValue="grade" className="space-y-6">
+                    <TabsList className="grid w-full grid-cols-3 lg:w-[500px]">
                         <TabsTrigger value="edit">Edit</TabsTrigger>
                         <TabsTrigger value="grade">Grade</TabsTrigger>
+                        <TabsTrigger value="analytics">{t('analytics.title')}</TabsTrigger>
                     </TabsList>
-
-                    <TabsContent value="classes" className="space-y-4">
-                        <div className="flex items-center gap-2 mb-4">
-                            <Users className="h-5 w-5 text-primary" />
-                            <h2 className="text-lg font-semibold">Classes & Reflection Sessions</h2>
-                        </div>
-                        <p className="text-muted-foreground mb-6">
-                            Manage your classes here. Create a session to generate a link for your students.
-                            Students can use this link to self-assess or submit their work.
-                        </p>
-                        <ReflectionManager rubricId={rubric.id} />
-                    </TabsContent>
 
                     <TabsContent value="edit">
                         <Card>
@@ -93,6 +91,17 @@ export default function RubricDashboard() {
                                     <GraduationCap className="h-4 w-4" />
                                     Horizontal Grading (Speed Grader)
                                 </Button>
+                            </CardContent>
+                        </Card>
+                    </TabsContent>
+
+                    <TabsContent value="analytics">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>{t('analytics.title')}</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <QuestionAnalyticsPanel rubric={rubric} students={students} />
                             </CardContent>
                         </Card>
                     </TabsContent>

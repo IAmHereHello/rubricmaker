@@ -20,6 +20,8 @@ interface GradingInputProps {
     onCalculationChange?: (correct: boolean) => void;
     readOnly?: boolean;
     version?: 'A' | 'B';
+    manualScoreOverride?: number | string;
+    onManualScoreChange?: (score: number | string | undefined) => void;
 }
 
 export function GradingInput({
@@ -33,7 +35,9 @@ export function GradingInput({
     calculationCorrect = true,
     onCalculationChange,
     readOnly = false,
-    version = 'A'
+    version = 'A',
+    manualScoreOverride,
+    onManualScoreChange
 }: GradingInputProps) {
 
     // Helper to get criteria text
@@ -47,7 +51,18 @@ export function GradingInput({
     };
 
     if (isExam) {
-        const currentScore = typeof selectedValue === 'number' ? selectedValue : undefined;
+        const [inputValue, setInputValue] = useState(
+            selectedValue !== undefined ? String(selectedValue) : ''
+        );
+
+        // Sync external changes
+        useEffect(() => {
+            if (selectedValue !== undefined && String(selectedValue) !== inputValue && parseFloat(inputValue) !== selectedValue) {
+                setInputValue(String(selectedValue));
+            } else if (selectedValue === undefined) {
+                setInputValue('');
+            }
+        }, [selectedValue]);
 
         return (
             <div className="space-y-4">
@@ -64,24 +79,29 @@ export function GradingInput({
                                 min="0"
                                 max={row.maxPoints || 100}
                                 step="0.5"
-                                value={currentScore !== undefined ? currentScore : ''}
+                                value={inputValue}
                                 onChange={(e) => {
                                     if (readOnly) return;
-                                    const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
-                                    onChange(val);
+                                    setInputValue(e.target.value);
+                                    if (e.target.value === '') {
+                                        onChange(undefined as any); // Allows clearing
+                                    } else {
+                                        const val = parseFloat(e.target.value);
+                                        if (!isNaN(val)) onChange(val);
+                                    }
                                 }}
                                 disabled={readOnly}
-                                className="h-14 text-lg"
+                                className="h-14 text-lg bg-transparent"
                                 placeholder="Points..."
                             />
-                            <span className="absolute right-4 top-4 text-muted-foreground font-medium">
+                            <span className="absolute right-4 top-4 text-muted-foreground font-medium pointer-events-none">
                                 / {row.maxPoints || 0}
                             </span>
                         </div>
                     </div>
                 </div>
                 {/* Calculation Points Exam */}
-                {currentScore !== undefined && row.calculationPoints && row.calculationPoints > 0 && (
+                {inputValue !== '' && selectedValue !== undefined && row.calculationPoints && row.calculationPoints > 0 && (
                     <div className="p-4 bg-muted/30 rounded-lg border border-dashed border-muted-foreground/50">
                         <div className="flex items-start gap-3">
                             <input
@@ -166,6 +186,32 @@ export function GradingInput({
                                 Award Calculation Points (+{row.calculationPoints})
                             </Label>
                         </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Manual Points Override */}
+            {selectedColumnId && onManualScoreChange && (
+                <div className="p-4 bg-muted/20 border rounded-lg mt-4 flex flex-col gap-2">
+                    <Label>Aangepaste Punten (Optioneel)</Label>
+                    <div className="flex items-center gap-3">
+                        <Input
+                            type="number"
+                            step="0.5"
+                            className="w-32 bg-background font-bold text-lg"
+                            placeholder={String(rubric.columns.find(c => c.id === selectedColumnId)?.points || 0)}
+                            value={manualScoreOverride !== undefined ? manualScoreOverride : ''}
+                            onChange={(e) => {
+                                if (readOnly) return;
+                                const val = e.target.value;
+                                if (val === '') onManualScoreChange(undefined);
+                                else onManualScoreChange(val); // Keep as string for decimal typing
+                            }}
+                            disabled={readOnly}
+                        />
+                        <span className="text-sm text-muted-foreground leading-tight">
+                            Vul hier afwijkende behaalde punten in om de standaardpunten van deze kolom te overschrijven.
+                        </span>
                     </div>
                 </div>
             )}

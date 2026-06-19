@@ -151,6 +151,11 @@ export interface SessionStudent {
   student_key?: string; // Optional unique key for the student in this session
 }
 
+export interface Class {
+  id: string;
+  name: string;
+}
+
 export interface ClassStudent {
   id: string;
   class_id: string; // or Link to classes table

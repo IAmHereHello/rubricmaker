@@ -29,14 +29,13 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
     const t = (path: string): string => {
         const keys = path.split('.');
-        let current: any = languages[language];
+        let current: Record<string, unknown> = languages[language];
 
         for (const key of keys) {
             if (current[key] === undefined) {
-                console.warn(`Translation missing for key: ${path} in language: ${language}`);
                 return path;
             }
-            current = current[key];
+            current = current[key] as Record<string, unknown>;
         }
 
         return current as string;

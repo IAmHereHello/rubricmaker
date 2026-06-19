@@ -1,14 +1,72 @@
 // Scoring logic moved here to be shared between Grading Views and Reviews
-import { Rubric, GradedStudent } from '@/types/rubric';
+import { Rubric, GradedStudent, StudentGradingData } from '@/types/rubric';
+
+/**
+ * Pure score calculation for the vertical GradingView.
+ * Handles standard (column-selection), mastery (binary), and exam (manual) modes.
+ */
+export function calculateGradingScore(
+    rubric: Rubric,
+    selections: { [rowId: string]: string },
+    manualScores: { [rowId: string]: number | string },
+    isExam: boolean,
+    isMastery: boolean
+): { totalScore: number; rowScores: { [rowId: string]: number } } {
+    const rowScores: { [rowId: string]: number } = {};
+    let total = 0;
+
+    if (isExam) {
+        rubric.rows.forEach((row) => {
+            let score = typeof manualScores[row.id] === 'string'
+                ? parseFloat(manualScores[row.id] as string) || 0
+                : (manualScores[row.id] as number) || 0;
+            if (row.maxPoints && score > row.maxPoints) score = row.maxPoints;
+            rowScores[row.id] = score;
+            total += score;
+        });
+    } else if (isMastery) {
+        rubric.rows.forEach((row) => {
+            const score = typeof manualScores[row.id] === 'string'
+                ? parseFloat(manualScores[row.id] as string) || 0
+                : (manualScores[row.id] as number) || 0;
+            rowScores[row.id] = score;
+            total += score;
+        });
+    } else {
+        const scoringMode = rubric.scoringMode || 'discrete';
+        rubric.rows.forEach((row) => {
+            const selectedColumnId = selections[row.id];
+            if (selectedColumnId) {
+                const idx = rubric.columns.findIndex((c) => c.id === selectedColumnId);
+                if (idx !== -1) {
+                    if (scoringMode === 'cumulative') {
+                        let cumulative = 0;
+                        for (let i = 0; i <= idx; i++) cumulative += rubric.columns[i].points;
+                        rowScores[row.id] = cumulative;
+                        total += cumulative;
+                    } else {
+                        const pts = rubric.columns[idx].points;
+                        rowScores[row.id] = pts;
+                        total += pts;
+                    }
+                }
+            } else {
+                rowScores[row.id] = 0;
+            }
+        });
+    }
+
+    return { totalScore: total, rowScores };
+}
 
 export interface StudentStats {
     totalScore: number;
     percentage: number;
-    finalGrade: string;
     statusLabel: string;
+    status: 'development' | 'mastered' | 'expert';
 }
 
-export function calculateStudentScore(rubric: Rubric, grades: GradedStudent | any): StudentStats {
+export function calculateStudentScore(rubric: Rubric, grades: GradedStudent | StudentGradingData): StudentStats {
     let totalScore = 0;
     const isExam = rubric.type === 'exam';
 
@@ -20,20 +78,9 @@ export function calculateStudentScore(rubric: Rubric, grades: GradedStudent | an
     // For ReviewSessionView, we made a `workingStudent` object with a `grades` property that maps rowId -> grade details.
 
     rubric.rows.forEach(row => {
-        // Handle "grades" input being simpler:
-        // In GradedStudent it's: selections: {rowId: colId}, rowScores: {rowId: score}
-        // In the new ReviewSessionView editing state, we built: grades: { [rowId]: { manualScore, selectedColumnId, calculationCallback } }
-
-        // We need to support the structure passed from ReviewSessionView.
-        // Let's assume the caller normalizes or we check specifically.
-
-        // Check if `grades` has a direct property for this row (Review View style)
-        const rowGrade = grades[row.id];
-
-        // Check standard fields if rowGrade is NOT the direct object
-        const selectedColId = rowGrade?.selectedColumnId || grades?.selections?.[row.id];
-        const manualScore = rowGrade?.manualScore ?? grades?.rowScores?.[row.id];
-        const calcCorrect = rowGrade?.calculationCallback ?? grades?.calculationCorrect?.[row.id] ?? true; // Default true if undefined? Or false? Usually true unless unchecked.
+        const selectedColId = grades?.selections?.[row.id];
+        const manualScore = grades?.rowScores?.[row.id];
+        const calcCorrect = grades?.calculationCorrect?.[row.id] ?? true;
 
         let rowPoints = 0;
 
@@ -71,36 +118,25 @@ export function calculateStudentScore(rubric: Rubric, grades: GradedStudent | an
     // This logic duplicates `getStudentStatus` in other files.
     // Ideally we centralize threshold logic too.
     let statusLabel = 'N/A';
+    let status: 'development' | 'mastered' | 'expert' = 'development';
 
-    // Find matching threshold
-    // Threshold implementation varies. Let's do simple version for now matching existing logic.
-    // Assuming 'thresholds' exist.
     if (rubric.thresholds && rubric.thresholds.length > 0) {
-        // Sort thresholds desc? Or finding where score fits.
-        // Standard logic: find the threshold that `score >= min AND (max == null OR score <= max)`
-
-        // Note: Logic depends on 'scoringMode'. If cumulative, use percentage? Or raw points?
-        // App usually uses Points for thresholds.
-
         const matched = rubric.thresholds.find(t => {
-            const min = t.min;
-            const max = t.max; // null means infinite
-
-            // Check boundaries
-            if (totalScore < min) return false;
-            if (max !== null && totalScore > max) return false;
+            if (totalScore < t.min) return false;
+            if (t.max !== null && totalScore > t.max) return false;
             return true;
         });
 
         if (matched) {
             statusLabel = matched.label;
+            status = matched.status;
         }
     }
 
     return {
         totalScore,
         percentage,
-        finalGrade: statusLabel,
-        statusLabel
+        statusLabel,
+        status
     };
 }

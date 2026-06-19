@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import { StudentGradingData, Rubric } from '@/types/rubric';
 
 export interface GradingSessionState {
@@ -19,7 +18,8 @@ export interface ExportData {
     className: string;
 }
 
-export const exportGradingSession = (data: ExportData) => {
+export const exportGradingSession = async (data: ExportData): Promise<void> => {
+    const XLSX = await import('xlsx');
     const { rubric, sessionState, initialStudentNames, className } = data;
 
     // 1. Create Workbook
@@ -105,6 +105,7 @@ export const importGradingSession = async (file: File): Promise<{
     initialStudentNames: string[];
     className: string;
 } | null> => {
+    const XLSX = await import('xlsx');
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
 
@@ -115,7 +116,6 @@ export const importGradingSession = async (file: File): Promise<{
 
                 // Check for SessionData sheet
                 if (!wb.SheetNames.includes('SessionData')) {
-                    console.error('Missing SessionData sheet');
                     reject(new Error('Invalid grading session file. Missing SessionData.'));
                     return;
                 }
@@ -133,7 +133,7 @@ export const importGradingSession = async (file: File): Promise<{
 
                 // Read SessionData
                 const wsState = wb.Sheets['SessionData'];
-                const stateRows = XLSX.utils.sheet_to_json(wsState) as { key: string, value: any }[];
+                const stateRows = XLSX.utils.sheet_to_json(wsState) as { key: string, value: string | number | boolean }[];
 
                 const stateMap: Record<string, any> = {};
                 stateRows.forEach(row => {
@@ -162,7 +162,6 @@ export const importGradingSession = async (file: File): Promise<{
                 });
 
             } catch (err) {
-                console.error('Error parsing Excel', err);
                 reject(err);
             }
         };

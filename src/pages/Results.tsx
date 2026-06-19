@@ -1,35 +1,28 @@
 import { GradedStudentsTable } from '@/components/GradedStudentsTable';
-import { ArrowLeft, Users, FileSpreadsheet, Eye } from 'lucide-react';
+import { QuestionAnalyticsPanel } from '@/components/QuestionAnalyticsPanel';
+import { ArrowLeft, Users, FileSpreadsheet, Eye, ChevronDown } from 'lucide-react';
 import { useResultsStore } from '@/hooks/useResultsStore';
-import { PrivacyKeyDialog } from '@/components/PrivacyKeyDialog';
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRubricStore } from '@/hooks/useRubricStore';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { Rubric, GradedStudent } from '@/types/rubric';
 
 
 export default function Results() {
     const navigate = useNavigate();
     const { rubrics } = useRubricStore();
-    const { fetchResults, results, loadKeyFromStorage, privacyKey } = useResultsStore();
-    const [showPrivacyDialog, setShowPrivacyDialog] = useState(false);
+    const { fetchResults, results } = useResultsStore();
+    const { t } = useLanguage();
+    const [analyticsOpen, setAnalyticsOpen] = useState<Record<string, boolean>>({});
 
     useEffect(() => {
-        loadKeyFromStorage();
-    }, []);
-
-    useEffect(() => {
-        if (privacyKey) {
-            rubrics.forEach(rubric => {
-                fetchResults(rubric.id);
-            });
-        } else if (rubrics.length > 0) {
-            // We could auto-show it, or let the user click a button?
-            // User requested "If NO Key: Show a Dialog/Modal forcing the user"
-            setShowPrivacyDialog(true);
-        }
-    }, [privacyKey, rubrics.length]); // Depend on length to trigger when rubrics load
+        rubrics.forEach(rubric => {
+            fetchResults(rubric.id);
+        });
+    }, [rubrics.length, fetchResults]);
 
     // Group students by Class -> Rubric
     const groupedResults = useMemo(() => {
@@ -84,13 +77,7 @@ export default function Results() {
                             Back to Dashboard
                         </Button>
                         <h1 className="text-lg font-semibold">Results Dashboard</h1>
-                        <div className="w-20 flex justify-end">
-                            {!privacyKey && (
-                                <Button size="sm" variant="outline" onClick={() => setShowPrivacyDialog(true)}>
-                                    Unlock
-                                </Button>
-                            )}
-                        </div>
+                        <div className="w-20" />
                     </div>
                 </div>
             </header>
@@ -106,13 +93,6 @@ export default function Results() {
                             Start grading students to see results appear here. Results are grouped by class and rubric.
                         </p>
                         <Button onClick={() => navigate('/')}>Go to Dashboard</Button>
-                        <div className="mt-4">
-                            {!privacyKey && (
-                                <Button variant="outline" onClick={() => setShowPrivacyDialog(true)}>
-                                    Enter Privacy Password to Load Data
-                                </Button>
-                            )}
-                        </div>
                     </div>
                 ) : (
                     <div className="space-y-8">
@@ -146,6 +126,32 @@ export default function Results() {
                                                 </div>
                                             </div>
 
+                                            <Card className="mb-4">
+                                                <CardHeader
+                                                    className="flex cursor-pointer flex-row items-center justify-between py-3"
+                                                    onClick={() =>
+                                                        setAnalyticsOpen((prev) => ({
+                                                            ...prev,
+                                                            [rubricId]: !prev[rubricId],
+                                                        }))
+                                                    }
+                                                >
+                                                    <CardTitle className="text-base">
+                                                        {t('analytics.title')}
+                                                    </CardTitle>
+                                                    <ChevronDown
+                                                        className={`h-4 w-4 transition-transform ${analyticsOpen[rubricId] ? 'rotate-180' : ''}`}
+                                                    />
+                                                </CardHeader>
+                                                {analyticsOpen[rubricId] && (
+                                                    <CardContent>
+                                                        <QuestionAnalyticsPanel
+                                                            rubric={data.rubric}
+                                                            students={data.students}
+                                                        />
+                                                    </CardContent>
+                                                )}
+                                            </Card>
                                             <GradedStudentsTable
                                                 rubric={data.rubric}
                                                 students={data.students}
@@ -159,10 +165,7 @@ export default function Results() {
                     </div>
                 )}
             </div>
-            <PrivacyKeyDialog
-                isOpen={showPrivacyDialog}
-                onOpenChange={setShowPrivacyDialog}
-            />
+
         </div>
     );
 }

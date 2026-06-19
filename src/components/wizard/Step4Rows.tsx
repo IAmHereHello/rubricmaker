@@ -8,10 +8,8 @@ import { Label } from '@/components/ui/label';
 import { Target, Plus, Trash2, ArrowRight, ArrowLeft, Sparkles, Star, Calculator, FileUp, Loader2 } from 'lucide-react';
 import { useRubricStore } from '@/hooks/useRubricStore';
 import { cn } from '@/lib/utils';
-import * as pdfjsLib from 'pdfjs-dist';
 
-// Configure worker
-pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
+let pdfWorkerConfigured = false;
 
 interface Step4RowsProps {
   onNext: () => void;
@@ -69,6 +67,13 @@ export function Step4Rows({ onNext, onBack }: Step4RowsProps) {
     setShowBulkAdd(true);
 
     try {
+      const pdfjsLib = await import('pdfjs-dist');
+
+      if (!pdfWorkerConfigured) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
+        pdfWorkerConfigured = true;
+      }
+
       const arrayBuffer = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
       let fullText = '';
@@ -77,7 +82,7 @@ export function Step4Rows({ onNext, onBack }: Step4RowsProps) {
         const page = await pdf.getPage(i);
         const textContent = await page.getTextContent();
         const pageText = textContent.items
-          .map((item: any) => item.str)
+          .map((item: { str: string }) => item.str)
           .join(' ');
         fullText += pageText + '\n';
       }
@@ -95,16 +100,15 @@ export function Step4Rows({ onNext, onBack }: Step4RowsProps) {
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);
         const textContent = await page.getTextContent();
-        // Simple join with newline if the item is "far" from previous? 
+        // Simple join with newline if the item is "far" from previous?
         // Or just join with space and let user format.
         // Actually, just using simple join is standard for basic extract.
-        const pageStrings = textContent.items.map((item: any) => item.str);
+        const pageStrings = textContent.items.map((item: { str: string }) => item.str);
         fullText += pageStrings.join('\n') + '\n\n';
       }
 
       setBulkInput(prev => (prev ? prev + '\n\n' : '') + fullText.trim());
     } catch (error) {
-      console.error('Error parsing PDF:', error);
       // alert('Failed to parse PDF. Please try copying text manually.');
     } finally {
       setIsImporting(false);

@@ -31,6 +31,8 @@ export function Step6Thresholds({ onComplete, onBack, isSaving = false }: Step6T
   const thresholds = getThresholds();
   const scoringMode = currentRubric?.scoringMode || 'discrete';
 
+  const isExam = currentRubric?.type === 'exam';
+
   // Calculate max points based on scoring mode and active route
   const maxPointsPerRow = scoringMode === 'cumulative'
     ? columns.reduce((sum, col) => sum + col.points, 0)
@@ -41,6 +43,11 @@ export function Step6Thresholds({ onComplete, onBack, isSaving = false }: Step6T
     const applicableRows = !route
       ? rows
       : rows.filter(r => (r.routes || ['orange', 'yellow', 'blue']).includes(route));
+
+    if (isExam) {
+      // Exams have no columns — each row defines its own maxPoints
+      return applicableRows.reduce((sum, r) => sum + (r.maxPoints || 0) + (r.calculationPoints || 0), 0);
+    }
 
     return (maxPointsPerRow * applicableRows.length) + applicableRows.reduce((sum, r) => sum + (r.calculationPoints || 0), 0);
   };
